@@ -9,7 +9,10 @@
 - 仅在 Preferences 进程内尝试定位账户区域；不修改 Apple ID 数据或账户服务。
 
 ## 安装 / 构建
-目标：iOS 15+，Theos，arm64/arm64e。运行 `make package`；RootHide 可用 `THEOS_PACKAGE_SCHEME=roothide make package`。GitHub Actions 在 tag 上生成 rootless / roothide DEB 与源码归档。
+目标：iOS 15.0–17.3.1，arm64/arm64e；Theos 构建 Rootless 与 RootHide 两种 DEB。GitHub Actions 在 tag 上分别生成双包并作为 artifact 保存。
+
+## 兼容性目标
+构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
 ## 同步范围
 本插件仅在本机「设置」App 的 Apple ID 顶部区域替换显示头像；不会写入 Apple Account/iCloud 云端资料，也不会同步到其他设备或第三方 App。Apple 没有公开的云端动态 GIF/视频头像接口。需要正式更改云端 Apple ID 头像时，请通过系统 Apple Account 设置中的官方照片功能操作。
