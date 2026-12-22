@@ -10,6 +10,8 @@
     <string>设置头像替换</string>
     <key>CFBundlePackageType</key>
     <string>BNDL</string>
+    <key>CFBundleExecutable</key>
+    <string>PggAvatarReplace</string>
     <key>NSPrincipalClass</key>
     <string>PggAvatarReplaceController</string>
     <key>NSPhotoLibraryUsageDescription</key>
