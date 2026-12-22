@@ -6,4 +6,4 @@ Description: 将设置顶部 Apple ID 头像替换为自选图片、GIF 或视�
 Maintainer: Pgg
 Author: Pgg
 Section: Tweaks
-Depends: mobilesubstrate, firmware (>= 15.0)
+Depends: mobilesubstrate, preferenceloader, firmware (>= 15.0)

@@ -7,9 +7,8 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = PggAvatarReplace
 PggAvatarReplace_FILES = Tweak.xm
 PggAvatarReplace_CFLAGS = -fobjc-arc
-PggAvatarReplace_FRAMEWORKS = UIKit
-PggAvatarReplace_PRIVATE_FRAMEWORKS = Preferences
-PggAvatarReplace_CFLAGS += -DPREFERENCES_BUNDLE
+PggAvatarReplace_FRAMEWORKS = UIKit AVFoundation
+PggAvatarReplace_PLIST_FILES = PggAvatarReplace.plist
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

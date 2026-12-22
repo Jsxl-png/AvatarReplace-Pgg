@@ -2,8 +2,9 @@ include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = PggAvatarReplace
 PggAvatarReplace_FILES = PggAvatarReplaceController.m
+PggAvatarReplace_INFO_PLIST = Info.plist
 PggAvatarReplace_INSTALL_PATH = /Library/PreferenceBundles
-PggAvatarReplace_FRAMEWORKS = UIKit Photos AVFoundation
+PggAvatarReplace_FRAMEWORKS = UIKit Photos AVFoundation UniformTypeIdentifiers
 PggAvatarReplace_PRIVATE_FRAMEWORKS = Preferences
 PggAvatarReplace_RESOURCES = avatar.png
 PggAvatarReplace_CFLAGS = -fobjc-arc

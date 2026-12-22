@@ -7,17 +7,18 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-14
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         scheme: [rootless, roothide]
     steps:
       - uses: actions/checkout@v4
-      - uses: theos/setup-theos@v1
+      - uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d
       - name: Build DEB
         shell: bash
         run: |
-          if [[ "${{ matrix.scheme }}" == roothide ]]; then export THEOS_PACKAGE_SCHEME=roothide; fi
+          export THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}"
           make package FINALPACKAGE=1
           mkdir -p output
           cp packages/*.deb output/
