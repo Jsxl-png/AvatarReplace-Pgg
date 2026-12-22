@@ -14,8 +14,11 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
+## 1.0.6 minimal Settings-panel candidate
+最新日志显示闪退发生在点击插件后：`PSListController lazyLoadBundle → NSBundle principalClass → dyld → objc readClass/map_images`，加载映像为 `PggAvatarReplace.bundle/PggAvatarReplace`。也就是说这是偏好设置 bundle executable 的类映射问题，不再是启动时加载 tweak dylib 的同一路径。1.0.5 的偏好 bundle 仍带 arm64e slice，尽管主 Makefile 已设为 arm64；子工程需要单独指定架构。1.0.6 进一步只保留单个最小 PSListController 类、移除媒体框架依赖，并在主工程与 prefs 子工程都设 `ARCHS = arm64`。头像运行时保持禁用。此版是诊断候选；待检查新包确实不含 arm64e bundle slice，再由用户真机验证页面加载。
+
 ## 1.0.5 安全候选说明
-1.0.3 的 RootHide / iOS 16.3 崩溃日志显示 Preferences 在 dyld 加载 tweak 时、Objective-C `readClass/map_images` 阶段出错。对应 1.0.3 CI 同时对 arm64e 目标对象报告 `incompatible arm64e ABI compiler` 警告。两者相关性较强，但仍未真机确认因果。1.0.5 暂停 runtime hook，并只构建 arm64 slice，回避当前警告切片；这会降低性能/架构覆盖且头像替换功能暂时关闭。设置面板尚未在用户设备验证，不能承诺一定已消除所有闪退。旧 1.0.3 请勿继续用于该设备。后续要恢复动态头像，必须先用 iPhone 14 Pro / iOS 16.3 / RootHide 做分阶段验证。
+1.0.3 的 RootHide / iOS 16.3 崩溃日志显示 Preferences 在 dyld 加载 tweak 时、Objective-C `readClass/map_images` 阶段出错。对应 1.0.3 CI 同时对 arm64e 目标对象报告 `incompatible arm64e ABI compiler` 警告。1.0.5 暂停 runtime hook，但 prefs 子工程仍生成了 arm64e slice，所以用户点插件后仍可能崩溃；头像替换功能也暂时关闭。请使用新诊断候选而不要再测旧版本。
 
 ## 同步范围
 本插件仅在本机「设置」App 的 Apple ID 顶部区域替换显示头像；不会写入 Apple Account/iCloud 云端资料，也不会同步到其他设备或第三方 App。Apple 没有公开的云端动态 GIF/视频头像接口。需要正式更改云端 Apple ID 头像时，请通过系统 Apple Account 设置中的官方照片功能操作。
