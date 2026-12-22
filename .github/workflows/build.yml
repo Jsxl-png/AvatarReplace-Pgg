@@ -41,7 +41,9 @@ jobs:
           done
           found=0
           while IFS= read -r binary; do
-            lipo -verify_arch arm64 arm64e "$binary"
+            archs="$(lipo -archs "$binary")"
+            [[ " $archs " == *" arm64 "* ]]
+            [[ " $archs " == *" arm64e "* ]]
             echo "verified arm64 + arm64e: $binary"
             found=$((found + 1))
           done < <(rg --files -uuu inspected | rg '/(PggAvatarReplace\.dylib|PggAvatarReplace\.bundle/PggAvatarReplace)$')
