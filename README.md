@@ -14,7 +14,7 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-1.1.9：基于1.1.8选择器打开/取消均稳定，仅增加选择结果的最小交付测试。图片用 `loadObjectOfClass:UIImage` 读取尺寸；视频用 `loadFileRepresentation` 读取临时文件大小；不复制、不写素材库、不启用头像运行时。
+1.1.10：基于1.1.9验证图片/视频交付后，新增独立“测试导入并保存素材”流程；仅在用户点该按钮并明确选取媒体时，把系统临时文件复制进插件本机 Application Support，并向 library.plist 前插入索引项。写索引失败会清理本次副本；已有损坏索引不覆盖；不写 Enabled/MediaPath、不启用头像替换。此版仅测持久化导入，不恢复素材库页面或头像运行时。
 
 ## 1.1.3 分阶段恢复候选
 1.1.3 恢复完整设置 UI，但用户再次反馈点击条目闪退。随后提供的 iOS 16.3 Preferences 日志显示 SIGABRT / Objective-C forwarding 异常，触发路径在用户选择 table row 时经过 PSListController 的 controllerForSpecifier。日志没有包含可读 exception reason，因此不能百分之百确认具体 selector；当前最小修复是让自定义行在调用 super 之前由插件处理。

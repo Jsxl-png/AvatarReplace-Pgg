@@ -4,8 +4,11 @@
 #import <UIKit/UIKit.h>
 
 static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferences/com.pgg.avatarreplace.plist";
+static NSString * const PggLibraryDirectory = @"/var/mobile/Library/Application Support/PggAvatarReplace";
+static NSString * const PggLibraryIndexPath = @"/var/mobile/Library/Application Support/PggAvatarReplace/library.plist";
 
 @interface PggAvatarReplaceController : PSListController <PHPickerViewControllerDelegate>
+@property(nonatomic) BOOL diagnosticSaveMode;
 @end
 
 @implementation PggAvatarReplaceController
@@ -27,6 +30,9 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
     PSSpecifier *pickerButton = [PSSpecifier preferenceSpecifierNamed:@"测试系统照片选择器" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
     [pickerButton setProperty:@"diagnosticPicker" forKey:@"pggAction"];
     [items addObject:pickerButton];
+    PSSpecifier *saveButton = [PSSpecifier preferenceSpecifierNamed:@"测试导入并保存素材" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+    [saveButton setProperty:@"diagnosticSave" forKey:@"pggAction"];
+    [items addObject:saveButton];
     _specifiers = items;
     return _specifiers;
 }
@@ -47,9 +53,10 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
-    if ([action isEqualToString:@"diagnosticPicker"]) {
+    if ([action isEqualToString:@"diagnosticPicker"] || [action isEqualToString:@"diagnosticSave"]) {
         [tableView deselectRowAtIndexPath:indexPath animated:YES];
         if (self.presentedViewController) return;
+        self.diagnosticSaveMode = [action isEqualToString:@"diagnosticSave"];
         PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
         configuration.filter = [PHPickerFilter anyFilterMatchingSubfilters:@[PHPickerFilter.imagesFilter, PHPickerFilter.videosFilter]];
         configuration.selectionLimit = 1;
@@ -61,12 +68,77 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
     [super tableView:tableView didSelectRowAtIndexPath:indexPath];
 }
 
+- (void)finishDiagnosticSaveWithTemporaryURL:(NSURL *)temporaryURL error:(NSError *)loadError video:(BOOL)video extension:(NSString *)extension filename:(NSString *)filename {
+    if (!temporaryURL || loadError) {
+        [self showDiagnosticResult:loadError.localizedDescription ?: @"系统没有交付临时文件。" title:@"保存失败"];
+        return;
+    }
+    NSFileManager *manager = NSFileManager.defaultManager;
+    NSString *destination = [PggLibraryDirectory stringByAppendingPathComponent:filename];
+    NSError *error = nil;
+    BOOL copied = NO;
+    if ([manager createDirectoryAtPath:PggLibraryDirectory withIntermediateDirectories:YES attributes:nil error:&error]) {
+        copied = [manager copyItemAtURL:temporaryURL toURL:[NSURL fileURLWithPath:destination] error:&error];
+    }
+    if (!copied) {
+        [self showDiagnosticResult:error.localizedDescription ?: @"无法复制素材到本机目录。" title:@"保存失败"];
+        return;
+    }
+    NSString *mode = video ? @"video" : ([extension.lowercaseString isEqualToString:@"gif"] ? @"gif" : @"still");
+    NSDictionary *item = @{ @"id": NSUUID.UUID.UUIDString, @"file": filename, @"name": video ? @"诊断视频素材" : @"诊断图片素材", @"mode": mode, @"added": @([NSDate.date timeIntervalSince1970]) };
+    NSArray *oldItems = [NSArray arrayWithContentsOfFile:PggLibraryIndexPath];
+    if (!oldItems && [manager fileExistsAtPath:PggLibraryIndexPath]) {
+        [manager removeItemAtPath:destination error:nil];
+        [self showDiagnosticResult:@"现有素材索引无法读取，为保护数据未覆盖索引；本次副本已清理。" title:@"保存失败"];
+        return;
+    }
+    if (!oldItems) oldItems = @[];
+    NSMutableArray *items = [oldItems mutableCopy];
+    [items insertObject:item atIndex:0];
+    if (![items writeToFile:PggLibraryIndexPath atomically:YES]) {
+        [manager removeItemAtPath:destination error:nil];
+        [self showDiagnosticResult:@"素材已复制但索引写入失败，已删除本次副本。" title:@"保存失败"];
+        return;
+    }
+    [self showDiagnosticResult:@"素材已保存到本机素材目录；未启用头像替换。" title:@"导入保存成功"];
+}
+
+- (void)saveDiagnosticProvider:(NSItemProvider *)provider {
+    NSString *fileType = nil;
+    BOOL video = NO;
+    for (NSString *type in provider.registeredTypeIdentifiers) {
+        NSString *lower = type.lowercaseString;
+        if ([lower containsString:@"movie"] || [lower containsString:@"video"] || [lower containsString:@"mpeg-4"] || [lower containsString:@"quicktime"]) { fileType = type; video = YES; break; }
+    }
+    if (!fileType) {
+        for (NSString *type in provider.registeredTypeIdentifiers) {
+            NSString *lower = type.lowercaseString;
+            if ([lower containsString:@"image"] || [lower containsString:@"jpeg"] || [lower containsString:@"png"] || [lower containsString:@"gif"] || [lower containsString:@"heic"]) { fileType = type; break; }
+        }
+    }
+    if (!fileType) fileType = provider.registeredTypeIdentifiers.firstObject;
+    if (!fileType.length) { [self showDiagnosticResult:@"没有可读取的文件类型。" title:@"保存失败"]; return; }
+    NSString *extension = provider.suggestedName.pathExtension.lowercaseString;
+    NSArray *allowed = video ? @[@"mov", @"mp4", @"m4v", @"3gp"] : @[@"jpg", @"jpeg", @"png", @"gif", @"heic", @"tif", @"tiff"];
+    if (![allowed containsObject:extension]) extension = video ? @"mov" : @"jpg";
+    NSString *filename = [NSString stringWithFormat:@"%@.%@", NSUUID.UUID.UUIDString, extension];
+    [provider loadFileRepresentationForTypeIdentifier:fileType completionHandler:^(NSURL *temporaryURL, NSError *loadError) {
+        [self finishDiagnosticSaveWithTemporaryURL:temporaryURL error:loadError video:video extension:extension filename:filename];
+    }];
+}
+
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results API_AVAILABLE(ios(14.0)) {
     PHPickerResult *result = results.firstObject;
+    BOOL saveMode = self.diagnosticSaveMode;
+    self.diagnosticSaveMode = NO;
     NSItemProvider *provider = result.itemProvider;
     [picker dismissViewControllerAnimated:YES completion:^{
         if (!result) {
             [self showDiagnosticResult:@"已取消选择，正常返回设置页。" title:@"选择器测试完成"];
+            return;
+        }
+        if (saveMode) {
+            [self saveDiagnosticProvider:provider];
             return;
         }
         NSArray<NSString *> *types = provider.registeredTypeIdentifiers;
