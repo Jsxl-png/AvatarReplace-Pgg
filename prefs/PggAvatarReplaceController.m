@@ -281,7 +281,7 @@ static UIImage *PggThumbnailAtPath(NSString *path, NSString *mode) {
     [fps setProperty:@8 forKey:@"default"];
     [specifiers addObject:fps];
 
-    [specifiers addObject:[self group:@"功能恢复候选" footer:@"1.0.8 候选：已恢复图片/GIF/视频与本机素材库，设置页和注入库均包含 arm64 + arm64e。已使用 macOS/Xcode 工具链打包；仍需在你的 iPhone 14 Pro / iOS 16.3 / RootHide 上实测确认。"]];
+    [specifiers addObject:[self group:@"功能恢复候选" footer:@"1.0.9 候选：已恢复图片/GIF/视频与本机素材库，设置页和注入库均包含 arm64 + arm64e。已使用 macOS/Xcode 工具链打包；仍需在你的 iPhone 14 Pro / iOS 16.3 / RootHide 上实测确认。"]];
     [specifiers addObject:[self group:@"兼容范围" footer:@"构建目标为 iOS 15.0–17.3.1，arm64 / arm64e。Apple ID 设置顶部是私有界面；系统版本与机型间结构可能不同，当前未逐机型实测，因此不代表已验证覆盖所有设备。"]];
     [specifiers addObject:[self group:@"同步范围（重要）" footer:@"此插件仅在本机设置 App 的 Apple ID 顶部区域替换显示头像，不会改写 Apple Account / iCloud 云端资料，不会同步到其他设备或第三方 App。苹果未公开提供设置动态视频/GIF头像的云端接口；如需正式更新 Apple ID 云头像，请在系统 Apple Account 设置中使用苹果官方照片选项。"]];
     [specifiers addObject:[self group:@"商城 · 头像精选" footer:nil]];
