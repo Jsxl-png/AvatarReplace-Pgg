@@ -1,4 +1,4 @@
-name: Build packages
+name: Build rootless and roothide packages
 on:
   push:
     tags: ['v*']
@@ -14,7 +14,14 @@ jobs:
         scheme: [rootless, roothide]
     steps:
       - uses: actions/checkout@v4
-      - uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d
+      - name: Install upstream Theos for rootless
+        if: matrix.scheme == 'rootless'
+        uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d
+      - name: Install RootHide Theos fork
+        if: matrix.scheme == 'roothide'
+        uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d
+        with:
+          theos-src: https://github.com/roothide/theos
       - name: Build DEB
         shell: bash
         run: |

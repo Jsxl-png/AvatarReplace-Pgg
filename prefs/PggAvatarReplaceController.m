@@ -2,7 +2,6 @@
 #import <Preferences/PSSpecifier.h>
 #import <UIKit/UIKit.h>
 #import <PhotosUI/PhotosUI.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 
@@ -207,6 +206,7 @@ static NSUInteger const PggVideoLimit = 100 * 1024 * 1024;
     [fps setProperty:@8 forKey:@"default"];
     [specifiers addObject:fps];
 
+    [specifiers addObject:[self group:@"兼容范围" footer:@"构建目标为 iOS 15.0–17.3.1，arm64 / arm64e。Apple ID 设置顶部是私有界面；系统版本与机型间结构可能不同，当前未逐机型实测，因此不代表已验证覆盖所有设备。"]];
     [specifiers addObject:[self group:@"同步范围（重要）" footer:@"此插件仅在本机设置 App 的 Apple ID 顶部区域替换显示头像，不会改写 Apple Account / iCloud 云端资料，不会同步到其他设备或第三方 App。苹果未公开提供设置动态视频/GIF头像的云端接口；如需正式更新 Apple ID 云头像，请在系统 Apple Account 设置中使用苹果官方照片选项。"]];
     [specifiers addObject:[self group:@"商城 · 头像精选" footer:nil]];
     [specifiers addObject:[self button:@"夜色心动　·　用户提供照片" action:@"storefront" value:nil]];
@@ -289,33 +289,34 @@ static NSUInteger const PggVideoLimit = 100 * 1024 * 1024;
 
 - (NSString *)preferredIdentifierForProvider:(NSItemProvider *)provider {
     NSArray *identifiers = provider.registeredTypeIdentifiers;
-    for (NSString *identifier in identifiers) {
-        if ([identifier isEqualToString:(NSString *)kUTTypeGIF] || [identifier.lowercaseString containsString:@"gif"]) return identifier;
-    }
+    for (NSString *identifier in identifiers) if ([identifier.lowercaseString containsString:@"gif"]) return identifier;
     for (NSString *identifier in identifiers) if ([self isVideoIdentifier:identifier extension:nil]) return identifier;
     for (NSString *identifier in identifiers) if ([self isImageIdentifier:identifier]) return identifier;
     return nil;
 }
 
 - (BOOL)isVideoIdentifier:(NSString *)identifier extension:(NSString *)extension {
-    if ([extension.lowercaseString isEqualToString:@"mov"] || [extension.lowercaseString isEqualToString:@"mp4"] || [extension.lowercaseString isEqualToString:@"m4v"]) return YES;
-    if (@available(iOS 14.0, *)) { UTType *type = [UTType typeWithIdentifier:identifier]; if ([type conformsToType:UTType.movie]) return YES; }
-    return [identifier.lowercaseString containsString:@"movie"] || [identifier.lowercaseString containsString:@"video"];
+    NSString *ext = extension.lowercaseString;
+    if ([ext isEqualToString:@"mov"] || [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"m4v"] || [ext isEqualToString:@"3gp"]) return YES;
+    NSString *type = identifier.lowercaseString;
+    return [type containsString:@"movie"] || [type containsString:@"video"] || [type containsString:@"mpeg-4"] || [type containsString:@"quicktime"];
 }
 
 - (BOOL)isImageIdentifier:(NSString *)identifier {
-    if (@available(iOS 14.0, *)) { UTType *type = [UTType typeWithIdentifier:identifier]; if ([type conformsToType:UTType.image]) return YES; }
-    return [identifier.lowercaseString containsString:@"image"] || [identifier.lowercaseString containsString:@"jpeg"] || [identifier.lowercaseString containsString:@"png"];
+    NSString *type = identifier.lowercaseString;
+    return [type containsString:@"image"] || [type containsString:@"jpeg"] || [type containsString:@"jpg"] || [type containsString:@"png"] || [type containsString:@"gif"] || [type containsString:@"heic"] || [type containsString:@"tiff"];
 }
 
 - (NSString *)extensionForIdentifier:(NSString *)identifier provider:(NSItemProvider *)provider {
-    if (@available(iOS 14.0, *)) {
-        NSString *extension = [UTType typeWithIdentifier:identifier].preferredFilenameExtension;
-        if (extension.length) return extension.lowercaseString;
-    }
-    NSString *extension = [provider suggestedName].pathExtension;
-    if (extension.length) return extension.lowercaseString;
-    return [identifier.lowercaseString containsString:@"gif"] ? @"gif" : ([self isVideoIdentifier:identifier extension:nil] ? @"mov" : @"jpg");
+    NSString *extension = [provider suggestedName].pathExtension.lowercaseString;
+    if (extension.length) return extension;
+    NSString *type = identifier.lowercaseString;
+    if ([type containsString:@"gif"]) return @"gif";
+    if ([type containsString:@"mpeg-4"] || [type containsString:@"mp4"]) return @"mp4";
+    if ([type containsString:@"quicktime"] || [type containsString:@"movie"] || [type containsString:@"video"]) return @"mov";
+    if ([type containsString:@"png"]) return @"png";
+    if ([type containsString:@"heic"]) return @"heic";
+    return @"jpg";
 }
 
 - (NSString *)modeForIdentifier:(NSString *)identifier extension:(NSString *)extension {
