@@ -1,0 +1,28 @@
+name: Build packages
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-14
+    strategy:
+      matrix:
+        scheme: [rootless, roothide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: theos/setup-theos@v1
+      - name: Build DEB
+        shell: bash
+        run: |
+          if [[ "${{ matrix.scheme }}" == roothide ]]; then export THEOS_PACKAGE_SCHEME=roothide; fi
+          make package FINALPACKAGE=1
+          mkdir -p output
+          cp packages/*.deb output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avatarreplace-${{ matrix.scheme }}
+          path: output/*.deb
+          if-no-files-found: error
