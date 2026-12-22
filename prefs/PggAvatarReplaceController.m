@@ -263,7 +263,7 @@ static UIImage *PggThumbnailAtPath(NSString *path, NSString *mode) {
 - (NSArray *)specifiers {
     if (_specifiers) return _specifiers;
     NSMutableArray *specifiers = [NSMutableArray array];
-    [specifiers addObject:[self group:@"设置头像替换 · Pgg" footer:@"1.1.2 分阶段恢复候选：设置页、素材库和导入界面已恢复；头像运行时仍关闭，当前不会实际替换设置头像。先验证设置页操作与素材管理稳定。"]];
+    [specifiers addObject:[self group:@"设置头像替换 · Pgg" footer:@"1.1.3 分阶段恢复候选：设置页、素材库和导入界面已恢复；头像运行时仍关闭，当前不会实际替换设置头像。已显式链接页面使用的系统框架。"]];
     PSSpecifier *enabled = [PSSpecifier preferenceSpecifierNamed:@"启用动态头像" target:self set:@selector(savePreferenceValue:specifier:) get:@selector(readPreferenceValue:) detail:nil cell:PSSwitchCell edit:nil];
     [enabled setProperty:@"Enabled" forKey:@"key"];
     [enabled setProperty:PggPrefsPath forKey:@"defaults"];
