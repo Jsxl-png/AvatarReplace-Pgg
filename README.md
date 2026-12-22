@@ -14,8 +14,11 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-## 1.1.1 Minimal diagnostic candidate
-1.1.0 hit a compile-time mutability mismatch in PSListController's `_specifiers` ivar; no installable DEB was emitted. 1.1.1 changes the one-element specifier list to mutable storage and reruns CI. It is still a page-load-only diagnostic build: runtime hook and media library are disabled. Do not treat it as the restored functional version.
+## 分阶段验证：1.1.1 → 1.1.2
+用户在 iPhone 14 Pro / iOS 16.3 / RootHide 实测 1.1.1 最小面板可打开且不闪退。这说明最小 Preferences bundle 可用，但尚不能断定 1.0.9 的崩溃来自哪一段。
+
+1.1.2 仅恢复 Preferences 设置页的素材列表、照片导入界面和按钮交互；注入的 Tweak.xm 仍是 no-op，**不会替换头像**。先让用户验证页面打开、翻页/进出素材库是否稳定。只有这一步稳定，后续才单独恢复运行时，不在同一版混合验证。没有正式 GitHub Release；此版本是测试候选。
+
 ## 1.0.9 full-function recovery candidate
 1.0.9 恢复图片/GIF/视频和本机素材库，使用 macOS/Xcode 工具链，Rootless/RootHide CI 通过，双包内 dylib 和 preference executable 均有 arm64 + arm64e；未出现 incompatible arm64e ABI compiler 警告。但用户随后录屏仍显示点击后回到桌面，所以该版**不得视为修复或推荐继续安装**。具体本机崩溃点目前无新日志。
 
