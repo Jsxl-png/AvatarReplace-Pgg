@@ -1,0 +1,17 @@
+# 设置头像替换（Pgg）
+
+一个针对越狱 iOS「设置」顶部 Apple ID 账户头像的 Theos 插件。参考用户提供的视频制作设置面板：启用开关、相册导入、GIF 帧率、素材来源说明、商城示例与恢复默认。
+
+## 功能
+- 静态图片、GIF（按可配置帧率更新）和视频（抽帧显示）作为账户头像。
+- 本地素材库：从系统照片选择器导入，文件复制到 `/var/mobile/Library/Application Support/PggAvatarReplace/`。
+- 中文商城示例「海风午后 · 林知夏」：原创虚构成年女性插画头像，免费离线演示，不含购买/联网功能。
+- 仅在 Preferences 进程内尝试定位账户区域；不修改 Apple ID 数据或账户服务。
+
+## 安装 / 构建
+目标：iOS 15+，Theos，arm64/arm64e。运行 `make package`；RootHide 可用 `THEOS_PACKAGE_SCHEME=roothide make package`。GitHub Actions 在 tag 上生成 rootless / roothide DEB 与源码归档。
+
+## 重要限制
+Apple 设置属于私有 UI，Apple 未提供头像替换 API。系统版本、语言及设备之间的视图结构会变化。当前定位逻辑是启发式尝试，不能承诺对所有版本/机型有效；尚未真机视觉验收。视频抽帧耗电且受媒体格式限制；首次选取 GIF 时系统照片选择器可能导出为静态图。请先备份并在测试设备使用。卸载插件并重启 Preferences 可撤销。
+
+作者：Pgg。商城角色为虚构原创插画，不是现实人物。
