@@ -33,6 +33,9 @@ static NSString * const PggLibraryIndexPath = @"/var/mobile/Library/Application 
     PSSpecifier *saveButton = [PSSpecifier preferenceSpecifierNamed:@"测试导入并保存素材" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
     [saveButton setProperty:@"diagnosticSave" forKey:@"pggAction"];
     [items addObject:saveButton];
+    PSSpecifier *libraryButton = [PSSpecifier preferenceSpecifierNamed:@"测试读取素材库" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+    [libraryButton setProperty:@"diagnosticLibrary" forKey:@"pggAction"];
+    [items addObject:libraryButton];
     _specifiers = items;
     return _specifiers;
 }
@@ -63,6 +66,26 @@ static NSString * const PggLibraryIndexPath = @"/var/mobile/Library/Application 
         PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
         picker.delegate = self;
         [self presentViewController:picker animated:YES completion:nil];
+        return;
+    }
+    if ([action isEqualToString:@"diagnosticLibrary"]) {
+        [tableView deselectRowAtIndexPath:indexPath animated:YES];
+        NSArray *items = [NSArray arrayWithContentsOfFile:PggLibraryIndexPath];
+        if (!items && [[NSFileManager defaultManager] fileExistsAtPath:PggLibraryIndexPath]) {
+            [self showDiagnosticResult:@"素材索引文件存在但无法读取；为保护数据，本测试没有修改任何内容。" title:@"素材库读取失败"];
+            return;
+        }
+        if (!items) items = @[];
+        NSUInteger present = 0, missing = 0, invalid = 0;
+        for (id entry in items) {
+            if (![entry isKindOfClass:NSDictionary.class]) { invalid++; continue; }
+            id filename = entry[@"file"];
+            if (![filename isKindOfClass:NSString.class] || ![filename length] || [filename containsString:@".."] || [filename hasPrefix:@"/"]) { invalid++; continue; }
+            NSString *path = [PggLibraryDirectory stringByAppendingPathComponent:filename];
+            if ([[NSFileManager defaultManager] fileExistsAtPath:path]) present++; else missing++;
+        }
+        NSString *message = [NSString stringWithFormat:@"索引 %lu 条；文件存在 %lu 条；缺失 %lu 条；无效项 %lu 条。只读检查，未作更改。", (unsigned long)items.count, (unsigned long)present, (unsigned long)missing, (unsigned long)invalid];
+        [self showDiagnosticResult:message title:@"素材库只读检查"];
         return;
     }
     [super tableView:tableView didSelectRowAtIndexPath:indexPath];
