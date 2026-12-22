@@ -14,7 +14,7 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-1.1.4 点击崩溃修正版：先由插件处理带 `pggAction` 的自定义按钮，避免提前调用 PSListController 对自定义按钮执行详情控制器路由；只有非自定义行才交给 super。根据 2026-12-22 用户 Preferences 崩溃栈（PSListController controllerForSpecifier → tableView:didSelectRowAtIndexPath）提出此修复。注入运行时仍为 no-op；已重新进行 Rootless/RootHide 双架构 CI。等待设备复测，尚未确认修复。
+1.1.5 最小增量诊断：回到简单 PSListController，只有一个状态行，无媒体类、无自定义 didSelect、无头像运行时。基于此前 1.1.1 真机可打开；此版检查最小 controller 加一条只读 specifier 是否可加载。仍非功能版，待设备验证。
 
 ## 1.1.3 分阶段恢复候选
 1.1.3 恢复完整设置 UI，但用户再次反馈点击条目闪退。随后提供的 iOS 16.3 Preferences 日志显示 SIGABRT / Objective-C forwarding 异常，触发路径在用户选择 table row 时经过 PSListController 的 controllerForSpecifier。日志没有包含可读 exception reason，因此不能百分之百确认具体 selector；当前最小修复是让自定义行在调用 super 之前由插件处理。

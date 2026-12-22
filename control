@@ -1,6 +1,6 @@
 Package: com.pgg.avatarreplace
 Name: 设置头像替换
-Version: 1.1.4
+Version: 1.1.5
 Architecture: iphoneos-arm
 Description: 将设置顶部 Apple ID 头像替换为自选图片、GIF 或视频帧，附带素材库。
 Maintainer: Pgg
