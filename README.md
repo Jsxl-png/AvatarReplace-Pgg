@@ -14,11 +14,13 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
+## 1.1.0 Minimal diagnostic candidate
+新视频显示点击插件后 Settings 从切换动画退回桌面。没有新的 crash log，因此还不能确认本次崩溃是历史的 preference bundle class-load 问题，还是在更后面的页面初始化/素材库代码。1.1.0 暂时把注入库做成 no-op，并把偏好 bundle 缩至单个最小 PSListController、仅链接 Preferences 基础框架；双架构 arm64/arm64e 保留。**本候选仅测试页面能否打开，明确不含头像替换、媒体库、相册导入或动态播放。** 若页面能稳定打开，再逐步恢复各项功能；若仍闪退，必须取得新 crash log。
+
 ## 1.0.9 full-function recovery candidate
-Same functional scope as 1.0.8. CI compiled both architectures with Apple tools; the first run failed only in the post-build `lipo` check syntax, not in Objective-C compilation. 1.0.9 corrects that verification step and reruns the package gate. No real-device crash test yet.
+1.0.9 恢复图片/GIF/视频和本机素材库，使用 macOS/Xcode 工具链，Rootless/RootHide CI 通过，双包内 dylib 和 preference executable 均有 arm64 + arm64e；未出现 incompatible arm64e ABI compiler 警告。但用户随后录屏仍显示点击后回到桌面，所以该版**不得视为修复或推荐继续安装**。具体本机崩溃点目前无新日志。
 
-用户的 1.0.6 截图显示 prefs executable 只有 arm64，而 RootHide 要求 arm64e，导致 bundle 直接因 incompatible architecture 拒绝加载。1.0.8 恢复运行时与图片/GIF/视频本机素材库；主工程与 prefs 子工程都包含 arm64 + arm64e，构建切换至 macOS/Xcode Apple linker，并对 arm64e ABI warning 设置失败门禁，CI 检查两个包内二进制均为 arm64 + arm64e。仍必须在 iPhone 14 Pro / iOS 16.3 / RootHide 真机验证 Preferences 启动、点进页面和实际头像显示；在测试通过前只作为候选，不承诺无闪退或功能完全适配。
-
+## 历史兼容修正
 ## 1.0.7 architecture candidate
 1.0.7 恢复双架构并只提供最小诊断面板，运行时关闭。后续截图证明 1.0.6 的设置面板缺少 arm64e，1.0.7 的页面/运行时已改为 1.0.8 候选继续验证。
 
