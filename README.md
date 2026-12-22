@@ -14,7 +14,7 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-1.1.12：与1.1.11功能相同，仍是素材库只读检查；仅将CI运行环境切换到 macOS-14，以避开 macOS-15 runner 长时间排队。
+1.1.13：与1.1.11只读素材库诊断功能相同；恢复到此前已成功构建的 macOS-15 runner。1.1.12的macOS-14 runner label被GitHub标记为不支持，所以不使用1.1.12包。
 
 ## 1.1.3 分阶段恢复候选
 1.1.3 恢复完整设置 UI，但用户再次反馈点击条目闪退。随后提供的 iOS 16.3 Preferences 日志显示 SIGABRT / Objective-C forwarding 异常，触发路径在用户选择 table row 时经过 PSListController 的 controllerForSpecifier。日志没有包含可读 exception reason，因此不能百分之百确认具体 selector；当前最小修复是让自定义行在调用 super 之前由插件处理。
