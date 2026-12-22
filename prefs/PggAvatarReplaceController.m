@@ -206,6 +206,7 @@ static NSUInteger const PggVideoLimit = 100 * 1024 * 1024;
     [fps setProperty:@8 forKey:@"default"];
     [specifiers addObject:fps];
 
+    [specifiers addObject:[self group:@"安全热修说明" footer:@"1.0.4 针对 iOS 16.3 / RootHide 下设置启动闪退临时关闭了头像替换运行时，目的是先恢复设置可用；此版本暂不替换 Apple ID 头像。请勿降级重装 1.0.3。待根因经真机验证后再恢复运行时功能。"]];
     [specifiers addObject:[self group:@"兼容范围" footer:@"构建目标为 iOS 15.0–17.3.1，arm64 / arm64e。Apple ID 设置顶部是私有界面；系统版本与机型间结构可能不同，当前未逐机型实测，因此不代表已验证覆盖所有设备。"]];
     [specifiers addObject:[self group:@"同步范围（重要）" footer:@"此插件仅在本机设置 App 的 Apple ID 顶部区域替换显示头像，不会改写 Apple Account / iCloud 云端资料，不会同步到其他设备或第三方 App。苹果未公开提供设置动态视频/GIF头像的云端接口；如需正式更新 Apple ID 云头像，请在系统 Apple Account 设置中使用苹果官方照片选项。"]];
     [specifiers addObject:[self group:@"商城 · 头像精选" footer:nil]];
