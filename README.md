@@ -14,12 +14,19 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-## 1.0.6 minimal Settings-panel candidate
-最新日志显示闪退发生在点击插件后：`PSListController lazyLoadBundle → NSBundle principalClass → dyld → objc readClass/map_images`，加载映像为 `PggAvatarReplace.bundle/PggAvatarReplace`。也就是说这是偏好设置 bundle executable 的类映射问题，不再是启动时加载 tweak dylib 的同一路径。1.0.5 的偏好 bundle 仍带 arm64e slice，尽管主 Makefile 已设为 arm64；子工程需要单独指定架构。1.0.6 进一步只保留单个最小 PSListController 类、移除媒体框架依赖，并在主工程与 prefs 子工程都设 `ARCHS = arm64`。头像运行时保持禁用。此版是诊断候选；待检查新包确实不含 arm64e bundle slice，再由用户真机验证页面加载。
+## 1.0.8 full-function recovery candidate
+用户的 1.0.6 截图显示 prefs executable 只有 arm64，而 RootHide 要求 arm64e，导致 bundle 直接因 incompatible architecture 拒绝加载。1.0.8 恢复运行时与图片/GIF/视频本机素材库；主工程与 prefs 子工程都包含 arm64 + arm64e，构建切换至 macOS/Xcode Apple linker，并对 arm64e ABI warning 设置失败门禁，CI 检查两个包内二进制均为 arm64 + arm64e。仍必须在 iPhone 14 Pro / iOS 16.3 / RootHide 真机验证 Preferences 启动、点进页面和实际头像显示；在测试通过前只作为候选，不承诺无闪退或功能完全适配。
+
+## 1.0.7 architecture candidate
+1.0.7 恢复双架构并只提供最小诊断面板，运行时关闭。后续截图证明 1.0.6 的设置面板缺少 arm64e，1.0.7 的页面/运行时已改为 1.0.8 候选继续验证。
+
+## 1.0.6 bundle-crash candidate
+最新日志显示插件项点击后闪退，加载的是 preference bundle；1.0.6 以 arm64-only 构建。RootHide 在 arm64e 设备不接受该 bundle slice，见用户后续截图。**不要在该设备继续使用 1.0.6；此候选有架构缺失，页面不能打开。**
 
 ## 1.0.5 安全候选说明
-1.0.3 的 RootHide / iOS 16.3 崩溃日志显示 Preferences 在 dyld 加载 tweak 时、Objective-C `readClass/map_images` 阶段出错。对应 1.0.3 CI 同时对 arm64e 目标对象报告 `incompatible arm64e ABI compiler` 警告。1.0.5 暂停 runtime hook，但 prefs 子工程仍生成了 arm64e slice，所以用户点插件后仍可能崩溃；头像替换功能也暂时关闭。请使用新诊断候选而不要再测旧版本。
+1.0.3 的 RootHide / iOS 16.3 崩溃日志显示 Preferences 在 dyld 加载 tweak 时、Objective-C `readClass/map_images` 阶段出错。对应 1.0.3 CI 同时对 arm64e 目标对象报告 `incompatible arm64e ABI compiler` 警告。1.0.5 暂停 runtime hook，但 prefs 子工程仍生成了 arm64e slice，所以用户点插件后仍可能崩溃；头像替换功能也暂时关闭。1.0.8 以 Apple 工具链、双架构和最小回归检查恢复完整功能。
 
+## 同步范围
 ## 同步范围
 本插件仅在本机「设置」App 的 Apple ID 顶部区域替换显示头像；不会写入 Apple Account/iCloud 云端资料，也不会同步到其他设备或第三方 App。Apple 没有公开的云端动态 GIF/视频头像接口。需要正式更改云端 Apple ID 头像时，请通过系统 Apple Account 设置中的官方照片功能操作。
 
