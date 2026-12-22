@@ -301,15 +301,18 @@ static UIImage *PggThumbnailAtPath(NSString *path, NSString *mode) {
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [super tableView:tableView didSelectRowAtIndexPath:indexPath];
     PSSpecifier *specifier = [self specifierAtIndex:[self indexForIndexPath:indexPath]];
     NSString *action = [specifier propertyForKey:@"pggAction"];
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if ([action isEqualToString:@"import"]) [self presentImporter];
-    else if ([action isEqualToString:@"library"]) [self presentLibrary];
-    else if ([action isEqualToString:@"storefront"]) [self selectStorefrontPhoto];
-    else if ([action isEqualToString:@"restore"]) [self saveValues:@{@"Enabled": @NO, @"PlaybackMode": @"still", @"MediaPath": @""}];
-    else if ([action isEqualToString:@"clearLibrary"]) [self confirmClearLibrary];
+    if (action.length) {
+        if ([action isEqualToString:@"import"]) [self presentImporter];
+        else if ([action isEqualToString:@"library"]) [self presentLibrary];
+        else if ([action isEqualToString:@"storefront"]) [self selectStorefrontPhoto];
+        else if ([action isEqualToString:@"restore"]) [self saveValues:@{@"Enabled": @NO, @"PlaybackMode": @"still", @"MediaPath": @""}];
+        else if ([action isEqualToString:@"clearLibrary"]) [self confirmClearLibrary];
+        return;
+    }
+    [super tableView:tableView didSelectRowAtIndexPath:indexPath];
 }
 
 - (void)presentImporter {
