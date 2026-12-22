@@ -19,6 +19,9 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
     [toggle setProperty:PggDiagnosticPrefsPath forKey:@"defaults"];
     [toggle setProperty:@NO forKey:@"default"];
     [items addObject:toggle];
+    PSSpecifier *button = [PSSpecifier preferenceSpecifierNamed:@"测试自定义按钮" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+    [button setProperty:@"diagnosticButton" forKey:@"pggAction"];
+    [items addObject:button];
     _specifiers = items;
     return _specifiers;
 }
@@ -27,6 +30,19 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
     NSDictionary *values = [NSDictionary dictionaryWithContentsOfFile:PggDiagnosticPrefsPath];
     id value = values[[specifier propertyForKey:@"key"]];
     return [value respondsToSelector:@selector(boolValue)] ? value : @NO;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    PSSpecifier *specifier = [self specifierAtIndex:[self indexForIndexPath:indexPath]];
+    NSString *action = [specifier propertyForKey:@"pggAction"];
+    if ([action isEqualToString:@"diagnosticButton"]) {
+        [tableView deselectRowAtIndexPath:indexPath animated:YES];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"按钮测试成功" message:@"自定义按钮回调已执行；头像功能仍未启用。" preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:alert animated:YES completion:nil];
+        return;
+    }
+    [super tableView:tableView didSelectRowAtIndexPath:indexPath];
 }
 
 - (void)setDiagnosticValue:(id)value specifier:(PSSpecifier *)specifier {
