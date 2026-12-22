@@ -207,6 +207,7 @@ static NSUInteger const PggVideoLimit = 100 * 1024 * 1024;
     [fps setProperty:@8 forKey:@"default"];
     [specifiers addObject:fps];
 
+    [specifiers addObject:[self group:@"同步范围（重要）" footer:@"此插件仅在本机设置 App 的 Apple ID 顶部区域替换显示头像，不会改写 Apple Account / iCloud 云端资料，不会同步到其他设备或第三方 App。苹果未公开提供设置动态视频/GIF头像的云端接口；如需正式更新 Apple ID 云头像，请在系统 Apple Account 设置中使用苹果官方照片选项。"]];
     [specifiers addObject:[self group:@"商城 · 头像精选" footer:nil]];
     [specifiers addObject:[self button:@"夜色心动　·　用户提供照片" action:@"storefront" value:nil]];
     [specifiers addObject:[self group:@"夜色心动" footer:@"夜色心动 · 用户提供的照片素材示例。此处仅为本地界面展示，不代表照片人物的真实身份；无付费或联网功能。"]];

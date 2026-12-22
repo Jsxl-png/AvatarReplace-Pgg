@@ -11,6 +11,9 @@
 ## 安装 / 构建
 目标：iOS 15+，Theos，arm64/arm64e。运行 `make package`；RootHide 可用 `THEOS_PACKAGE_SCHEME=roothide make package`。GitHub Actions 在 tag 上生成 rootless / roothide DEB 与源码归档。
 
+## 同步范围
+本插件仅在本机「设置」App 的 Apple ID 顶部区域替换显示头像；不会写入 Apple Account/iCloud 云端资料，也不会同步到其他设备或第三方 App。Apple 没有公开的云端动态 GIF/视频头像接口。需要正式更改云端 Apple ID 头像时，请通过系统 Apple Account 设置中的官方照片功能操作。
+
 ## 重要限制
 Apple 设置属于私有 UI，Apple 未提供头像替换 API。系统版本、语言及设备之间的视图结构会变化。当前定位逻辑是启发式尝试，不能承诺对所有版本/机型有效；尚未真机视觉验收。视频抽帧耗电且受媒体格式限制；首次选取 GIF 时系统照片选择器可能导出为静态图。请先备份并在测试设备使用。卸载插件并重启 Preferences 可撤销。
 
