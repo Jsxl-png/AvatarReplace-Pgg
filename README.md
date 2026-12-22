@@ -14,8 +14,8 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-## 1.0.4 安全热修说明
-用户报告 iPhone 14 Pro / iOS 16.3 / RootHide 打开设置即崩溃。crash log 指向 Preferences 启动时加载 tweak dylib 并在 Objective-C class mapping 阶段访问异常地址。为阻止设置继续闪退，1.0.4 临时移除运行时 hook（设置偏好面板仍在），所以本版**暂不替换 Apple ID 头像，也不能视作功能版修复**。根因尚需通过真机分阶段调试确认；1.0.3 双包不要在此设备继续使用。不要在没有可用安全模式/SSH恢复方式时反复安装旧包。
+## 1.0.5 安全候选说明
+1.0.3 的 RootHide / iOS 16.3 崩溃日志显示 Preferences 在 dyld 加载 tweak 时、Objective-C `readClass/map_images` 阶段出错。对应 1.0.3 CI 同时对 arm64e 目标对象报告 `incompatible arm64e ABI compiler` 警告。两者相关性较强，但仍未真机确认因果。1.0.5 暂停 runtime hook，并只构建 arm64 slice，回避当前警告切片；这会降低性能/架构覆盖且头像替换功能暂时关闭。设置面板尚未在用户设备验证，不能承诺一定已消除所有闪退。旧 1.0.3 请勿继续用于该设备。后续要恢复动态头像，必须先用 iPhone 14 Pro / iOS 16.3 / RootHide 做分阶段验证。
 
 ## 同步范围
 本插件仅在本机「设置」App 的 Apple ID 顶部区域替换显示头像；不会写入 Apple Account/iCloud 云端资料，也不会同步到其他设备或第三方 App。Apple 没有公开的云端动态 GIF/视频头像接口。需要正式更改云端 Apple ID 头像时，请通过系统 Apple Account 设置中的官方照片功能操作。
