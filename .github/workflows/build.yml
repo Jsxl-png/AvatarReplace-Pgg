@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
@@ -22,13 +22,33 @@ jobs:
         uses: Randomblock1/theos-action@184d67154adbc25eb9b11694b9a51fdb55dee51d
         with:
           theos-src: https://github.com/roothide/theos
-      - name: Build DEB
+      - name: Install binary inspection tools
+        run: brew install dpkg ripgrep
+      - name: Build and verify DEB
         shell: bash
         run: |
+          set -euo pipefail
           export THEOS_PACKAGE_SCHEME="${{ matrix.scheme }}"
-          make package FINALPACKAGE=1
-          mkdir -p output
+          make package FINALPACKAGE=1 2>&1 | tee build.log
+          if rg -n 'incompatible arm64e ABI compiler' build.log; then
+            echo 'arm64e ABI warning detected; refusing to publish package'
+            exit 1
+          fi
+          mkdir -p output inspected
           cp packages/*.deb output/
+          for deb in output/*.deb; do
+            dpkg-deb -x "$deb" inspected
+          done
+          found=0
+          while IFS= read -r binary; do
+            lipo -verify_arch arm64 arm64e "$binary"
+            echo "verified arm64 + arm64e: $binary"
+            found=$((found + 1))
+          done < <(rg --files -uuu inspected | rg '/(PggAvatarReplace\.dylib|PggAvatarReplace\.bundle/PggAvatarReplace)$')
+          if [[ "$found" -lt 2 ]]; then
+            echo 'Missing tweak dylib or preference bundle executable'
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: avatarreplace-${{ matrix.scheme }}
