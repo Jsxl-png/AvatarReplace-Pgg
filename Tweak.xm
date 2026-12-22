@@ -1,91 +1,260 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
-#import <math.h>
 #import <objc/runtime.h>
-#import <CoreImage/CoreImage.h>
+#import <math.h>
 
-static NSString *const kPrefs = @"/var/mobile/Library/Preferences/com.pgg.avatarreplace.plist";
-static UIImage *PggAvatarImage;
-static NSDate *PggLastFrame;
-static NSDictionary *PggConfig(void) {
-    NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:kPrefs];
-    return [d isKindOfClass:NSDictionary.class] ? d : @{};
+static NSString *const PggPrefsPath = @"/var/mobile/Library/Preferences/com.pgg.avatarreplace.plist";
+static CFStringRef const PggChangedNotification = CFSTR("com.pgg.avatarreplace/preferences.changed");
+static const NSUInteger PggMaxInputBytes = 64 * 1024 * 1024;
+static const NSUInteger PggMaxGIFFrames = 100;
+static const CGFloat PggMaxThumbnailSide = 256.0;
+static char PggRuntimeStateKey;
+@class PggAvatarRuntime;
+static void PggConfigChanged(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo);
+
+static NSDictionary *PggReadConfig(void) {
+    NSDictionary *value = [NSDictionary dictionaryWithContentsOfFile:PggPrefsPath];
+    return [value isKindOfClass:NSDictionary.class] ? value : @{};
 }
-static BOOL PggTreeHasAccountText(UIView *v, NSInteger depth) {
-    if (depth < 0) return NO;
-    if ([v isKindOfClass:UILabel.class]) {
-        NSString *t=((UILabel *)v).text.lowercaseString ?: @"";
-        if ([t containsString:@"apple id"] || [t containsString:@"apple account"] || [t containsString:@"icloud"]) return YES;
+static BOOL PggIsEnabled(NSDictionary *config) { return [config[@"Enabled"] respondsToSelector:@selector(boolValue)] && [config[@"Enabled"] boolValue]; }
+static NSString *PggString(id value) { return [value isKindOfClass:NSString.class] ? value : @""; }
+static BOOL PggFileIsUsable(NSString *path) {
+    if (![path isKindOfClass:NSString.class] || path.length == 0 || ![path isAbsolutePath]) return NO;
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    NSNumber *size = attrs[NSFileSize];
+    return [attrs[NSFileType] isEqual:NSFileTypeRegular] && size && size.unsignedLongLongValue > 0 && size.unsignedLongLongValue <= PggMaxInputBytes;
+}
+static UIImage *PggLoadThumbnail(NSString *path) {
+    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
+    if (!source || CGImageSourceGetCount(source) == 0) { if (source) CFRelease(source); return nil; }
+    CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)@{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(id)kCGImageSourceThumbnailMaxPixelSize:@((NSInteger)PggMaxThumbnailSide),(id)kCGImageSourceShouldCacheImmediately:@YES});
+    CFRelease(source);
+    if (!image) return nil;
+    UIImage *result = [UIImage imageWithCGImage:image scale:1 orientation:UIImageOrientationUp];
+    CGImageRelease(image);
+    return result;
+}
+static NSTimeInterval PggGIFDelay(NSDictionary *properties) {
+    NSDictionary *gif = properties[(NSString *)kCGImagePropertyGIFDictionary];
+    NSNumber *delay = gif[(NSString *)kCGImagePropertyGIFUnclampedDelayTime] ?: gif[(NSString *)kCGImagePropertyGIFDelayTime];
+    double value = delay.doubleValue;
+    return isfinite(value) && value >= 0.02 && value <= 10.0 ? value : 0.1;
+}
+
+@interface PggAvatarRuntime : NSObject
+@property(nonatomic, weak) UIImageView *view;
+@property(nonatomic, strong) UIImage *originalImage;
+@property(nonatomic, strong) dispatch_source_t timer;
+@property(nonatomic, strong) dispatch_queue_t decodeQueue;
+@property(nonatomic, strong) AVPlayer *player;
+@property(nonatomic, strong) AVPlayerLayer *playerLayer;
+@property(nonatomic, strong) id endObserver;
+@property(nonatomic) NSUInteger generation;
+@property(nonatomic) NSUInteger gifIndex;
+@property(nonatomic) NSUInteger gifCount;
+@property(nonatomic) BOOL attached;
+@property(nonatomic) BOOL hasOriginal;
+@property(nonatomic, copy) NSString *configurationToken;
+- (instancetype)initWithView:(UIImageView *)view;
+- (void)refresh;
+- (void)pause;
+- (void)restore;
+@end
+
+static void PggConfigChanged(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    PggAvatarRuntime *runtime = (__bridge PggAvatarRuntime *)observer;
+    dispatch_async(dispatch_get_main_queue(), ^{ [runtime refresh]; });
+}
+
+@implementation PggAvatarRuntime
+- (instancetype)initWithView:(UIImageView *)view {
+    if ((self = [super init])) {
+        _view = view; _originalImage = view.image; _hasOriginal = YES;
+        _decodeQueue = dispatch_queue_create("com.pgg.avatarreplace.decode", DISPATCH_QUEUE_SERIAL);
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(lifecycleChanged:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(lifecycleChanged:) name:UIApplicationWillEnterForegroundNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(lifecycleChanged:) name:UIApplicationDidBecomeActiveNotification object:nil];
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge const void *)self, PggConfigChanged, PggChangedNotification, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     }
-    NSString *s=[NSString stringWithFormat:@"%@ %@ %@",NSStringFromClass(v.class),v.accessibilityLabel ?: @"",v.accessibilityIdentifier ?: @""].lowercaseString;
-    if ([s containsString:@"appleaccount"] || [s containsString:@"accountheader"] || [s containsString:@"appleidheader"]) return YES;
-    for (UIView *child in v.subviews) if (PggTreeHasAccountText(child,depth-1)) return YES;
-    return NO;
+    return self;
 }
-static BOOL PggContainsAccountContext(UIView *v) {
-    for (UIView *p=v; p; p=p.superview) if (PggTreeHasAccountText(p,3)) return YES;
-    return NO;
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge const void *)self, PggChangedNotification, NULL);
+    if (_endObserver) [[NSNotificationCenter defaultCenter] removeObserver:_endObserver];
+    if (_timer) dispatch_source_cancel(_timer);
 }
-static UIImage *PggLoadFrame(void) {
-    NSDictionary *c=PggConfig();
-    NSString *path=c[@"MediaPath"];
-    if (![path isKindOfClass:NSString.class] || !path.length) path=@"/Library/PreferenceBundles/PggAvatarReplace.bundle/avatar.png";
-    NSString *mode=c[@"PlaybackMode"] ?: @"still";
-    UIImage *im=nil;
-    if ([mode isEqual:@"video"]) {
-        NSURL *url=[NSURL fileURLWithPath:path]; AVURLAsset *asset=[AVURLAsset URLAssetWithURL:url options:nil];
-        AVAssetImageGenerator *g=[AVAssetImageGenerator new]; g.appliesPreferredTrackTransform=YES;
-        Float64 duration=CMTimeGetSeconds(asset.duration); if (!isfinite(duration) || duration<0.1) duration=1.0;
-        CMTime t=CMTimeMakeWithSeconds(fmod([NSDate.date timeIntervalSince1970],duration),30);
-        CGImageRef frame=[g copyCGImageAtTime:t actualTime:NULL error:nil];
-        if (frame) { im=[UIImage imageWithCGImage:frame]; CGImageRelease(frame); }
-        return im;
+- (void)lifecycleChanged:(NSNotification *)note { dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; }); }
+- (BOOL)canRun {
+    UIImageView *view = self.view;
+    if (!view || !view.window || view.window.windowScene.activationState != UISceneActivationStateForegroundActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+    CGRect rect = [view convertRect:view.bounds toView:view.window];
+    if (CGRectIsEmpty(rect) || !CGRectIntersectsRect(rect, view.window.bounds)) return NO;
+    for (UIView *ancestor=view; ancestor; ancestor=ancestor.superview) if (ancestor.hidden || ancestor.alpha < 0.01) return NO;
+    return YES;
+}
+- (void)stopPlayback {
+    if (self.timer) { dispatch_source_cancel(self.timer); self.timer = nil; }
+    [self.player pause];
+    [self.playerLayer removeFromSuperlayer]; self.playerLayer = nil;
+    if (self.endObserver) { [[NSNotificationCenter defaultCenter] removeObserver:self.endObserver]; self.endObserver = nil; }
+    self.player = nil;
+}
+- (void)pause { self.attached = NO; self.generation++; [self stopPlayback]; }
+- (void)restore {
+    [self pause];
+    UIImageView *view = self.view;
+    if (view && self.hasOriginal) view.image = self.originalImage;
+}
+- (void)refresh {
+    UIImageView *view = self.view;
+    if (!view) return;
+    NSDictionary *config = PggReadConfig();
+    if (!PggIsEnabled(config)) { [self restore]; return; }
+    NSString *path = PggString(config[@"MediaPath"]);
+    if (!path.length) {
+        path = @"/Library/PreferenceBundles/PggAvatarReplace.bundle/avatar.png";
+        if (!PggFileIsUsable(path)) path = @"/var/jb/Library/PreferenceBundles/PggAvatarReplace.bundle/avatar.png";
     }
-    im=[UIImage imageWithContentsOfFile:path]; if (!im) return nil;
-    if ([mode isEqual:@"gif"]) {
-        NSData *data=[NSData dataWithContentsOfFile:path];
-        CGImageSourceRef src=data ? CGImageSourceCreateWithData((__bridge CFDataRef)data,NULL) : NULL;
-        if (src) {
-            size_t count=CGImageSourceGetCount(src); if (count) {
-                NSTimeInterval fps=[c[@"FPS"] respondsToSelector:@selector(doubleValue)] ? [c[@"FPS"] doubleValue] : 8.0;
-                if (fps<1) fps=1; if (fps>30) fps=30;
-                if (!PggLastFrame || -PggLastFrame.timeIntervalSinceNow >= 1.0/fps) {
-                    NSUInteger idx=(NSUInteger)([[NSDate date] timeIntervalSince1970]*fps)%count;
-                    CGImageRef frame=CGImageSourceCreateImageAtIndex(src,idx,NULL);
-                    if (frame) { im=[UIImage imageWithCGImage:frame scale:UIScreen.mainScreen.scale orientation:UIImageOrientationUp]; CGImageRelease(frame); PggLastFrame=[NSDate date]; }
-                }
-            } CGImageSourceRelease(src);
+    NSString *mode = PggString(config[@"PlaybackMode"]);
+    if (!mode.length) mode = @"still";
+    NSString *token = [NSString stringWithFormat:@"%@|%@|%@|%@", PggIsEnabled(config) ? @"1" : @"0", path, mode, config[@"FPS"] ?: @"8"];
+    if ([token isEqualToString:self.configurationToken] && self.attached && [self canRun]) return;
+    self.configurationToken = token;
+    [self stopPlayback]; self.generation++;
+    NSUInteger generation = self.generation;
+    self.attached = [self canRun];
+    if (!self.attached || !PggFileIsUsable(path)) { if (!PggFileIsUsable(path)) [self restore]; return; }
+    if ([mode isEqualToString:@"video"]) { [self startVideoAtPath:path generation:generation]; return; }
+    if ([mode isEqualToString:@"gif"]) { [self startGIFAtPath:path config:config generation:generation]; return; }
+    dispatch_async(self.decodeQueue, ^{
+        UIImage *image = PggLoadThumbnail(path);
+        dispatch_async(dispatch_get_main_queue(), ^{ if (generation == self.generation && self.attached && [self canRun] && image) self.view.image = image; });
+    });
+}
+- (void)startGIFAtPath:(NSString *)path config:(NSDictionary *)config generation:(NSUInteger)generation {
+    dispatch_async(self.decodeQueue, ^{
+        NSURL *url = [NSURL fileURLWithPath:path];
+        CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+        if (!source) return;
+        size_t count = MIN(CGImageSourceGetCount(source), PggMaxGIFFrames);
+        NSMutableArray<UIImage *> *frames = [NSMutableArray arrayWithCapacity:count];
+        NSMutableArray<NSNumber *> *delays = [NSMutableArray arrayWithCapacity:count];
+        for (size_t i=0; i<count; i++) {
+            CGImageRef frame = CGImageSourceCreateThumbnailAtIndex(source, i, (__bridge CFDictionaryRef)@{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(id)kCGImageSourceThumbnailMaxPixelSize:@((NSInteger)PggMaxThumbnailSide),(id)kCGImageSourceShouldCacheImmediately:@YES});
+            if (!frame) continue;
+            [frames addObject:[UIImage imageWithCGImage:frame scale:1 orientation:UIImageOrientationUp]];
+            CGImageRelease(frame);
+            NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, i, NULL));
+            [delays addObject:@(PggGIFDelay(properties ?: @{}))];
         }
-    } else if ([mode isEqual:@"video"]) {
-        NSURL *url=[NSURL fileURLWithPath:path]; AVURLAsset *asset=[AVURLAsset URLAssetWithURL:url options:nil];
-        AVAssetImageGenerator *g=[AVAssetImageGenerator new]; g.appliesPreferredTrackTransform=YES;
-        CMTime t=CMTimeMakeWithSeconds(fmod([NSDate.date timeIntervalSince1970],MAX(1,CMTimeGetSeconds(asset.duration))),30);
-        CGImageRef frame= [g copyCGImageAtTime:t actualTime:NULL error:nil];
-        if (frame) { im=[UIImage imageWithCGImage:frame]; CGImageRelease(frame); }
-    }
-    return im;
+        CFRelease(source);
+        if (!frames.count) return;
+        double fps = [config[@"FPS"] respondsToSelector:@selector(doubleValue)] ? [config[@"FPS"] doubleValue] : 8.0;
+        if (!isfinite(fps)) fps = 8.0; fps = MIN(20.0, MAX(1.0, fps));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != self.generation || !self.attached || ![self canRun]) return;
+            self.gifCount = frames.count; self.gifIndex = 0;
+            self.view.image = frames[0];
+            dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+            self.timer = timer;
+            __weak typeof(self) weakSelf = self;
+            dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(1.0/fps, delays[0].doubleValue)*NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, NSEC_PER_SEC/100);
+            dispatch_source_set_event_handler(timer, ^{
+                PggAvatarRuntime *strongSelf = weakSelf;
+                if (!strongSelf || generation != strongSelf.generation || !strongSelf.attached || ![strongSelf canRun]) { [strongSelf pause]; return; }
+                strongSelf.gifIndex = (strongSelf.gifIndex + 1) % frames.count;
+                strongSelf.view.image = frames[strongSelf.gifIndex];
+                NSTimeInterval delay = MAX(1.0/fps, delays[strongSelf.gifIndex].doubleValue);
+                dispatch_source_set_timer(strongSelf.timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay*NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, NSEC_PER_SEC/100);
+            });
+            dispatch_resume(timer);
+        });
+    });
 }
-%hook UIImageView
-- (void)didMoveToWindow {
-    %orig;
-    if (!self.window || ![NSBundle.mainBundle.bundleIdentifier isEqual:@"com.apple.Preferences"]) return;
-    NSDictionary *c=PggConfig(); if (![c[@"Enabled"] boolValue] || !PggContainsAccountContext(self)) return;
-    UIImage *im=PggLoadFrame(); if (!im) return;
-    static char key; if (!objc_getAssociatedObject(self,&key)) {
-        objc_setAssociatedObject(self,&key,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        self.clipsToBounds=YES; self.layer.cornerRadius=MIN(self.bounds.size.width,self.bounds.size.height)/2.0;
-        __weak UIImageView *weakView=self;
-        NSTimeInterval fps=[c[@"FPS"] respondsToSelector:@selector(doubleValue)] ? [c[@"FPS"] doubleValue] : 8.0;
-        if (fps<1) fps=1; if (fps>20) fps=20;
-        dispatch_source_t timer=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,dispatch_get_main_queue());
-        dispatch_source_set_timer(timer,dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.0/fps*NSEC_PER_SEC)),(uint64_t)(1.0/fps*NSEC_PER_SEC),NSEC_PER_SEC/50);
-        dispatch_source_set_event_handler(timer,^{ UIImageView *view=weakView; if (!view || !view.window) { dispatch_source_cancel(timer); return; } NSDictionary *cfg=PggConfig(); if (![cfg[@"Enabled"] boolValue]) { dispatch_source_cancel(timer); return; } UIImage *next=PggLoadFrame(); if (next) view.image=next; });
-        objc_setAssociatedObject(self,&key,timer,OBJC_ASSOCIATION_RETAIN_NONATOMIC); dispatch_resume(timer);
-    }
-    self.image=im;
+- (void)startVideoAtPath:(NSString *)path generation:(NSUInteger)generation {
+    dispatch_async(self.decodeQueue, ^{
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:@{AVURLAssetPreferPreciseDurationAndTimingKey:@NO}];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != self.generation || !self.attached || ![self canRun]) return;
+            AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
+            AVPlayer *player = [AVPlayer playerWithPlayerItem:item]; player.muted = YES; player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
+            AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:player];
+            layer.videoGravity = AVLayerVideoGravityResizeAspectFill; layer.frame = self.view.bounds;
+            [self.view.layer addSublayer:layer]; self.player = player; self.playerLayer = layer;
+            __weak typeof(self) weakSelf = self;
+            self.endObserver = [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                PggAvatarRuntime *strongSelf = weakSelf;
+                if (strongSelf && strongSelf.generation == generation && strongSelf.attached && [strongSelf canRun]) [player seekToTime:kCMTimeZero completionHandler:^(BOOL done) { if (done && generation == strongSelf.generation && strongSelf.attached) [player play]; }];
+            }];
+            [player play];
+            dispatch_source_t visibilityTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+            self.timer = visibilityTimer;
+            dispatch_source_set_timer(visibilityTimer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC/2), NSEC_PER_SEC/2, NSEC_PER_SEC/10);
+            dispatch_source_set_event_handler(visibilityTimer, ^{
+                PggAvatarRuntime *strongSelf = weakSelf;
+                if (!strongSelf || generation != strongSelf.generation || ![strongSelf canRun]) [strongSelf pause];
+            });
+            dispatch_resume(visibilityTimer);
+        });
+    });
 }
+@end
+
+static BOOL PggContainsAccountText(UIView *root) {
+    NSMutableArray<UIView *> *pending = [NSMutableArray arrayWithObject:root];
+    NSUInteger visited = 0;
+    while (pending.count && visited++ < 120) {
+        UIView *view = pending.lastObject; [pending removeLastObject];
+        NSString *text = [NSString stringWithFormat:@"%@ %@ %@", NSStringFromClass(view.class), view.accessibilityLabel ?: @"", view.accessibilityIdentifier ?: @""].lowercaseString;
+        if ([view isKindOfClass:UILabel.class]) text = [text stringByAppendingFormat:@" %@", ((UILabel *)view).text.lowercaseString ?: @""];
+        if ([text containsString:@"apple id"] || [text containsString:@"apple account"] || [text containsString:@"appleaccount"] || [text containsString:@"accountheader"] || [text containsString:@"appleidheader"] || [text containsString:@"icloud"] || [text containsString:@"apple 账户"] || [text containsString:@"apple 帐户"]) return YES;
+        if (pending.count + visited < 120) [pending addObjectsFromArray:view.subviews];
+    }
+    return NO;
+}
+static UIViewController *PggOwningController(UIView *view) {
+    UIResponder *responder = view;
+    while ((responder = responder.nextResponder)) if ([responder isKindOfClass:UIViewController.class]) return (UIViewController *)responder;
+    return nil;
+}
+static UIImageView *PggAvatarInCell(UITableViewCell *cell) {
+    NSMutableArray<UIView *> *pending = [NSMutableArray arrayWithArray:cell.contentView.subviews];
+    UIImageView *best = nil; NSUInteger visited = 0;
+    while (pending.count && visited++ < 80) {
+        UIView *view = pending.lastObject; [pending removeLastObject];
+        if ([view isKindOfClass:UIImageView.class]) {
+            CGSize size = view.bounds.size;
+            if (size.width >= 28 && size.height >= 28 && size.width <= 128 && size.height <= 128 && fabs(size.width-size.height) <= 14 && !((UIImageView *)view).hidden) { best=(UIImageView *)view; break; }
+        }
+        if (pending.count + visited < 80) [pending addObjectsFromArray:view.subviews];
+    }
+    return best;
+}
+static void PggInspectCell(UITableViewCell *cell) {
+    if (!NSBundle.mainBundle.bundleIdentifier || ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.Preferences"]) return;
+    UITableView *table = nil;
+    for (UIView *p=cell.superview; p; p=p.superview) if ([p isKindOfClass:UITableView.class]) { table=(UITableView *)p; break; }
+    UIViewController *controller = PggOwningController(table ?: cell);
+    if (!table || !controller || controller.navigationController.topViewController != controller) return;
+    NSIndexPath *indexPath = [table indexPathForCell:cell];
+    if (!indexPath || indexPath.section != 0 || indexPath.row != 0 || !PggContainsAccountText(cell)) return;
+    UIImageView *avatar = PggAvatarInCell(cell);
+    if (!avatar) return;
+    PggAvatarRuntime *runtime = objc_getAssociatedObject(avatar, &PggRuntimeStateKey);
+    if (!runtime) { runtime = [[PggAvatarRuntime alloc] initWithView:avatar]; objc_setAssociatedObject(avatar, &PggRuntimeStateKey, runtime, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    if (runtime.playerLayer) runtime.playerLayer.frame = avatar.bounds;
+    [runtime refresh];
+}
+
+%hook UITableViewCell
+- (void)layoutSubviews { %orig; PggInspectCell(self); }
+- (void)didMoveToWindow { %orig; if (!self.window) { PggAvatarRuntime *r=objc_getAssociatedObject(PggAvatarInCell(self), &PggRuntimeStateKey); [r pause]; } else PggInspectCell(self); }
 %end
+
 %ctor {
-    @autoreleasepool { if ([NSBundle.mainBundle.bundleIdentifier isEqual:@"com.apple.Preferences"]) %init; }
+    @autoreleasepool {
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.Preferences"]) %init;
+    }
 }
