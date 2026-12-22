@@ -1,6 +1,7 @@
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
 #import <PhotosUI/PhotosUI.h>
+#import <UIKit/UIKit.h>
 
 static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferences/com.pgg.avatarreplace.plist";
 
@@ -61,15 +62,45 @@ static NSString * const PggDiagnosticPrefsPath = @"/var/mobile/Library/Preferenc
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results API_AVAILABLE(ios(14.0)) {
-    // Wait for dismissal before presenting the result alert.
-    BOOL selected = results.count > 0;
+    PHPickerResult *result = results.firstObject;
+    NSItemProvider *provider = result.itemProvider;
     [picker dismissViewControllerAnimated:YES completion:^{
+        if (!result) {
+            [self showDiagnosticResult:@"已取消选择，正常返回设置页。" title:@"选择器测试完成"];
+            return;
+        }
+        NSArray<NSString *> *types = provider.registeredTypeIdentifiers;
+        NSString *fileType = nil;
+        for (NSString *type in types) {
+            NSString *lower = type.lowercaseString;
+            if ([lower containsString:@"movie"] || [lower containsString:@"video"] || [lower containsString:@"mpeg-4"] || [lower containsString:@"quicktime"]) { fileType = type; break; }
+        }
+        if (fileType) {
+            [provider loadFileRepresentationForTypeIdentifier:fileType completionHandler:^(NSURL *url, NSError *error) {
+                NSString *message = error || !url ? [NSString stringWithFormat:@"视频文件交付失败：%@", error.localizedDescription ?: @"无文件URL"] : @"系统已向插件交付临时视频文件；本版只读取文件大小，不会复制或保存。";
+                if (url && !error) {
+                    NSNumber *size = nil;
+                    [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+                    message = [NSString stringWithFormat:@"视频文件交付成功（%llu 字节）。临时文件未复制或保存。", size.unsignedLongLongValue];
+                }
+                dispatch_async(dispatch_get_main_queue(), ^{ [self showDiagnosticResult:message title:@"视频读取测试"]; });
+            }];
+        } else {
+            [provider loadObjectOfClass:UIImage.class completionHandler:^(__kindof id<NSItemProviderReading> object, NSError *error) {
+                NSString *message = error || ![object isKindOfClass:UIImage.class] ? [NSString stringWithFormat:@"图片交付失败：%@", error.localizedDescription ?: @"未返回图片"] : [NSString stringWithFormat:@"图片交付成功（%.0f × %.0f）。没有保存图片。", ((UIImage *)object).size.width, ((UIImage *)object).size.height];
+                dispatch_async(dispatch_get_main_queue(), ^{ [self showDiagnosticResult:message title:@"图片读取测试"]; });
+            }];
+        }
+    }];
+}
+
+- (void)showDiagnosticResult:(NSString *)message title:(NSString *)title {
+    dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.viewIfLoaded.window || self.presentedViewController) return;
-        NSString *message = selected ? @"选择结果已返回。本版未读取、复制或保存所选素材，头像替换仍关闭。" : @"已取消选择，正常返回设置页。";
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"选择器测试完成" message:message preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:alert animated:YES completion:nil];
-    }];
+    });
 }
 
 - (void)setDiagnosticValue:(id)value specifier:(PSSpecifier *)specifier {

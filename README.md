@@ -14,7 +14,7 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-1.1.8：在1.1.7已验证的自定义按钮之上，增加系统 PHPicker 图片/视频选择器行；选取或取消后只报告 picker 回调成功，不读取/复制/保存资源。单独验证照片选择器启动与返回；无媒体处理和头像运行时。
+1.1.9：基于1.1.8选择器打开/取消均稳定，仅增加选择结果的最小交付测试。图片用 `loadObjectOfClass:UIImage` 读取尺寸；视频用 `loadFileRepresentation` 读取临时文件大小；不复制、不写素材库、不启用头像运行时。
 
 ## 1.1.3 分阶段恢复候选
 1.1.3 恢复完整设置 UI，但用户再次反馈点击条目闪退。随后提供的 iOS 16.3 Preferences 日志显示 SIGABRT / Objective-C forwarding 异常，触发路径在用户选择 table row 时经过 PSListController 的 controllerForSpecifier。日志没有包含可读 exception reason，因此不能百分之百确认具体 selector；当前最小修复是让自定义行在调用 super 之前由插件处理。
