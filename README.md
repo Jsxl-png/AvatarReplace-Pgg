@@ -14,9 +14,8 @@
 ## 兼容性目标
 构建目标限定为 iOS 15.0–17.3.1，arm64 / arm64e；DEB 依赖元数据也限制在此系统版本区间。苹果设置属于私有 UI，版本与机型的 Apple ID 顶部视图实现可能不同。我们不能在没有逐机型真机测试前承诺“全设备全机型”均能显示；请把上述范围理解为目标兼容区间，不是完整验证声明。
 
-## 1.1.0 Minimal diagnostic candidate
-新视频显示点击插件后 Settings 从切换动画退回桌面。没有新的 crash log，因此还不能确认本次崩溃是历史的 preference bundle class-load 问题，还是在更后面的页面初始化/素材库代码。1.1.0 暂时把注入库做成 no-op，并把偏好 bundle 缩至单个最小 PSListController、仅链接 Preferences 基础框架；双架构 arm64/arm64e 保留。**本候选仅测试页面能否打开，明确不含头像替换、媒体库、相册导入或动态播放。** 若页面能稳定打开，再逐步恢复各项功能；若仍闪退，必须取得新 crash log。
-
+## 1.1.1 Minimal diagnostic candidate
+1.1.0 hit a compile-time mutability mismatch in PSListController's `_specifiers` ivar; no installable DEB was emitted. 1.1.1 changes the one-element specifier list to mutable storage and reruns CI. It is still a page-load-only diagnostic build: runtime hook and media library are disabled. Do not treat it as the restored functional version.
 ## 1.0.9 full-function recovery candidate
 1.0.9 恢复图片/GIF/视频和本机素材库，使用 macOS/Xcode 工具链，Rootless/RootHide CI 通过，双包内 dylib 和 preference executable 均有 arm64 + arm64e；未出现 incompatible arm64e ABI compiler 警告。但用户随后录屏仍显示点击后回到桌面，所以该版**不得视为修复或推荐继续安装**。具体本机崩溃点目前无新日志。
 
