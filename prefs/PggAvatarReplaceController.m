@@ -36,8 +36,74 @@ static NSString * const PggLibraryIndexPath = @"/var/mobile/Library/Application 
     PSSpecifier *libraryButton = [PSSpecifier preferenceSpecifierNamed:@"测试读取素材库" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
     [libraryButton setProperty:@"diagnosticLibrary" forKey:@"pggAction"];
     [items addObject:libraryButton];
+    PSSpecifier *configureButton = [PSSpecifier preferenceSpecifierNamed:@"选择已保存素材（仅保存配置）" target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+    [configureButton setProperty:@"configureCandidateMedia" forKey:@"pggAction"];
+    [items addObject:configureButton];
     _specifiers = items;
     return _specifiers;
+}
+
+- (NSArray<NSDictionary *> *)validLibraryItemsForCandidate {
+    NSArray *raw = [NSArray arrayWithContentsOfFile:PggLibraryIndexPath];
+    if (![raw isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray *valid = [NSMutableArray array];
+    NSFileManager *manager = NSFileManager.defaultManager;
+    for (id value in raw) {
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        NSString *identifier = value[@"id"];
+        NSString *filename = value[@"file"];
+        NSString *name = value[@"name"];
+        NSString *mode = value[@"mode"];
+        if (![identifier isKindOfClass:NSString.class] || !identifier.length ||
+            ![filename isKindOfClass:NSString.class] || !filename.length ||
+            [filename containsString:@".."] || [filename hasPrefix:@"/"] ||
+            ![mode isKindOfClass:NSString.class] || ![@[@"still", @"gif", @"video"] containsObject:mode]) continue;
+        NSString *path = [PggLibraryDirectory stringByAppendingPathComponent:filename];
+        if (![manager fileExistsAtPath:path]) continue;
+        [valid addObject:@{ @"id": identifier, @"name": [name isKindOfClass:NSString.class] && name.length ? name : @"已保存素材", @"mode": mode, @"path": path }];
+    }
+    return valid;
+}
+
+- (void)saveCandidateMediaItem:(NSDictionary *)item {
+    NSString *path = item[@"path"];
+    NSString *mode = item[@"mode"];
+    NSString *identifier = item[@"id"];
+    if (![path isKindOfClass:NSString.class] || ![mode isKindOfClass:NSString.class] || ![identifier isKindOfClass:NSString.class]) return;
+    BOOL prefsExist = [[NSFileManager defaultManager] fileExistsAtPath:PggDiagnosticPrefsPath];
+    NSDictionary *stored = [NSDictionary dictionaryWithContentsOfFile:PggDiagnosticPrefsPath];
+    if (prefsExist && !stored) {
+        [self showDiagnosticResult:@"偏好文件无法读取；为保护现有设置，未写入候选配置。" title:@"配置失败"];
+        return;
+    }
+    NSMutableDictionary *values = [stored mutableCopy] ?: [NSMutableDictionary dictionary];
+    values[@"CandidateMediaPath"] = path;
+    values[@"CandidatePlaybackMode"] = mode;
+    values[@"CandidateMediaID"] = identifier;
+    if (![values writeToFile:PggDiagnosticPrefsPath atomically:YES]) {
+        [self showDiagnosticResult:@"配置写入失败；没有启用头像替换。" title:@"配置失败"];
+        return;
+    }
+    [self showDiagnosticResult:[NSString stringWithFormat:@"已选择“%@”。本版只保存下一阶段配置，不会替换头像。", item[@"name"]] title:@"配置已保存"];
+}
+
+- (void)configureCandidateMedia {
+    NSArray<NSDictionary *> *items = [self validLibraryItemsForCandidate];
+    if (!items.count) {
+        [self showDiagnosticResult:@"没有可用的已保存素材；只读取索引和文件，不会修改素材库。" title:@"没有可选素材"];
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"选择下一阶段素材" message:@"本版只保存候选配置，不会启用头像替换。" preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *item in items) {
+        NSString *title = [NSString stringWithFormat:@"%@（%@）", item[@"name"], item[@"mode"]];
+        [alert addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            [self saveCandidateMediaItem:item];
+        }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    alert.popoverPresentationController.sourceView = self.tableView;
+    alert.popoverPresentationController.sourceRect = self.tableView.bounds;
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (id)readDiagnosticValue:(PSSpecifier *)specifier {
@@ -66,6 +132,11 @@ static NSString * const PggLibraryIndexPath = @"/var/mobile/Library/Application 
         PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
         picker.delegate = self;
         [self presentViewController:picker animated:YES completion:nil];
+        return;
+    }
+    if ([action isEqualToString:@"configureCandidateMedia"]) {
+        [tableView deselectRowAtIndexPath:indexPath animated:YES];
+        if (!self.presentedViewController) [self configureCandidateMedia];
         return;
     }
     if ([action isEqualToString:@"diagnosticLibrary"]) {
