@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
-"""Static safety checks for the staged, configuration-only candidate.
-
-This phase deliberately keeps Tweak.xm as a Preferences-only no-op. These are
-source checks, not a substitute for an iOS device test.
-"""
+"""Static checks for the direct-import, runtime-disabled candidate."""
 from pathlib import Path
 
 root = Path(__file__).parent
 runtime = (root / "Tweak.xm").read_text()
 prefs = (root / "prefs/PggAvatarReplaceController.m").read_text()
 checks = {
-    "Preferences-only injection": 'isEqualToString:@"com.apple.Preferences"' in runtime,
-    "runtime remains no-op": "Minimal diagnostic no-op runtime" in runtime and "%hook" not in runtime,
-    "candidate action is wired": 'configureCandidateMedia' in prefs and 'pggAction' in prefs,
-    "candidate writes only candidate keys": 'CandidateMediaPath' in prefs and 'CandidatePlaybackMode' in prefs and 'CandidateMediaID' in prefs,
-    "candidate does not enable runtime": 'values[@"Enabled"]' not in prefs and 'values[@"MediaPath"]' not in prefs,
-    "candidate protects unreadable prefs": "prefsExist && !stored" in prefs and "未写入候选配置" in prefs,
-    "candidate does not mutate library": 'saveCandidateMediaItem' in prefs and 'writeLibraryItems' not in prefs[prefs.index('- (void)saveCandidateMediaItem'):prefs.index('- (void)configureCandidateMedia')],
-    "candidate validates relative filenames": '[filename containsString:@".."]' in prefs and '[filename hasPrefix:@"/"]' in prefs,
-    "candidate requires existing file": 'fileExistsAtPath:path' in prefs,
-    "candidate handles empty library": '没有可用的已保存素材' in prefs,
-    "candidate has explicit no-enable message": '不会启用头像替换' in prefs,
-    "diagnostic library remains read-only": '测试读取素材库' in prefs and '只读检查，未作更改。' in prefs,
+    "Preferences-only no-op runtime": 'isEqualToString:@"com.apple.Preferences"' in runtime and "Minimal diagnostic no-op runtime" in runtime and "%hook" not in runtime,
+    "Photos direct picker wired": 'PHPickerViewController' in prefs and 'pickPhotos' in prefs,
+    "Files direct picker wired": 'UIDocumentPickerViewController' in prefs and 'pickFiles' in prefs,
+    "Files picker uses security-scoped original": 'asCopy:NO' in prefs and 'startAccessingSecurityScopedResource' in prefs and 'stopAccessingSecurityScopedResource' in prefs,
+    "cancel is checked before provider access": prefs.index('if (!result) { [self finishImport]; return; }') < prefs.index('NSItemProvider *provider = result.itemProvider;'),
+    "picker/import re-entry is guarded": 'importInFlight' in prefs and 'documentPickerWasCancelled' in prefs and 'finishImport' in prefs,
+    "Photos size is checked before temporary copy": prefs.index('size > 64ULL * 1024ULL * 1024ULL') < prefs.index('copyItemAtURL:temporaryURL'),
+    "import source and directory symlinks are rejected": 'destinationOfSymbolicLinkAtPath:sourceURL.path' in prefs and 'destinationOfSymbolicLinkAtPath:PggMediaDirectory' in prefs,
+    "supported image/video formats are allowlisted": '@"mov"' in prefs and '@"gif"' in prefs and '@"heic"' in prefs,
+    "Photos type uses UTI conformance": 'conformsToType:UTTypeMovie' in prefs and 'conformsToType:UTTypeImage' in prefs,
+    "single current candidate only": 'CandidateMediaPath' in prefs and 'CandidatePlaybackMode' in prefs and 'CandidateMediaID' in prefs,
+    "candidate is explicitly disabled": 'updated[@"Enabled"] = @NO' in prefs and 'updated[@"MediaPath"]' not in prefs,
+    "no saved-library selector/index": 'library.plist' not in prefs and 'configureCandidateMedia' not in prefs and '选择已保存素材' not in prefs,
+    "old-candidate cleanup requires regular generated file": 'generatedCandidate' in prefs and 'oldAttrs[NSFileType] isEqual:NSFileTypeRegular' in prefs,
+    "copies before replacing candidate path": 'copyItemAtURL:sourceURL' in prefs and 'moveItemAtPath:staging toPath:destination' in prefs,
+    "honest no-replacement UI message": '本阶段只验证导入，不会替换头像' in prefs and '这个验证版没有启用头像替换' in prefs,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
     print(("PASS" if passed else "FAIL") + "  " + name)
 if failed:
     raise SystemExit(f"{len(failed)} static check(s) failed")
-print(f"All {len(checks)} staged-candidate checks passed; no device execution implied.")
+print(f"All {len(checks)} direct-import staged checks passed; no device execution implied.")
